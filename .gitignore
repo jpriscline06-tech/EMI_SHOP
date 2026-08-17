@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Build output
+.next/
+out/
+build/
+dist/
+
+# Test reports
+test-results/
+tests/e2e-report/
+playwright-report/
+
+# Database
+*.db
+prisma/dev.db
+
+# Env files
+.env
+.env*.local
+
+# Misc
+.DS_Store
+*.log
