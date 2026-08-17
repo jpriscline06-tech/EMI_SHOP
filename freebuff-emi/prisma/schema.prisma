@@ -1,0 +1,309 @@
+// ──────────────────────────────────────────────
+//  Schéma de base de données — Emi Market
+//  Adapté pour SQLite (dev) / PostgreSQL (prod)
+// ──────────────────────────────────────────────
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ── Entités ───────────────────────────────────
+
+/// Utilisateur (client, vendeur ou administrateur)
+model User {
+  id             String          @id @default(cuid())
+  name           String
+  email          String          @unique
+  password       String
+  phone          String?
+  role           String          @default("CLIENT")
+  image          String?
+  emailVerified  DateTime?
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  orders         Order[]
+  reviews        Review[]
+  favorites      Favorite[]
+  addresses      Address[]
+  vendeurProfile VendeurProfile?
+
+  @@map("users")
+}
+
+/// Profil vendeur
+model VendeurProfile {
+  id             String   @id @default(cuid())
+  userId         String   @unique
+  slug           String   @unique
+  shopName       String
+  bio            String?
+  coverImage     String?
+  avatarUrl      String?
+  location       String?
+  latitude       Float?
+  longitude      Float?
+  phone          String?
+  email          String?
+  yearsActive    Int      @default(1)
+  rating         Float    @default(0)
+  totalSales     Int      @default(0)
+  certifications String   @default("[]")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products       Product[]
+
+  @@index([slug])
+  @@map("vendeur_profiles")
+}
+
+/// Adresse
+model Address {
+  id          String  @id @default(cuid())
+  userId      String
+  label       String
+  quartier    String
+  description String?
+  latitude    Float?
+  longitude   Float?
+  isDefault   Boolean @default(false)
+  createdAt   DateTime @default(now())
+
+  user        User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders      Order[]
+
+  @@map("addresses")
+}
+
+/// Catégorie
+model Category {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  image     String?
+  createdAt DateTime @default(now())
+
+  products  Product[]
+
+  @@map("categories")
+}
+
+/// Produit
+model Product {
+  id          String          @id @default(cuid())
+  name        String
+  slug        String          @unique
+  description String
+  categoryId  String
+  vendeurId   String?
+  images      String          @default("[]")
+  origin      String?
+  benefits    String?
+  stockStatus String          @default("DISPONIBLE")
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  salesCount  Int             @default(0)
+
+  category    Category        @relation(fields: [categoryId], references: [id])
+  vendeur     VendeurProfile? @relation(fields: [vendeurId], references: [id], onDelete: SetNull)
+  unitPrices  UnitPrice[]
+  promotions  Promotion[]
+  orderLines  OrderLine[]
+  reviews     Review[]
+  favorites   Favorite[]
+
+  @@index([categoryId])
+  @@index([vendeurId])
+  @@index([stockStatus])
+  @@map("products")
+}
+
+/// Prix par unité
+model UnitPrice {
+  id        String   @id @default(cuid())
+  productId String
+  unit      String
+  price     Float
+  createdAt DateTime @default(now())
+
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([productId, unit])
+  @@map("unit_prices")
+}
+
+/// Promotion
+model Promotion {
+  id              String   @id @default(cuid())
+  productId       String
+  promoPrice      Float?
+  discountPercent Float?
+  startDate       DateTime
+  endDate         DateTime
+  createdAt       DateTime @default(now())
+
+  product         Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([startDate, endDate])
+  @@map("promotions")
+}
+
+/// Commande
+model Order {
+  id            String       @id @default(cuid())
+  orderNumber   String       @unique
+  userId        String
+  status        String       @default("EN_ATTENTE")
+  total         Float
+  deliveryMode  String
+  addressId     String?
+  latitude      Float?
+  longitude     Float?
+  manualAddress String?
+  notes         String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  user          User         @relation(fields: [userId], references: [id])
+  address       Address?     @relation(fields: [addressId], references: [id])
+  lines         OrderLine[]
+  review        Review?
+
+  @@index([userId])
+  @@index([status])
+  @@index([orderNumber])
+  @@map("orders")
+}
+
+/// Ligne de commande
+model OrderLine {
+  id        String   @id @default(cuid())
+  orderId   String
+  productId String
+  unit      String
+  quantity  Float
+  unitPrice Float
+  subtotal  Float
+  createdAt DateTime @default(now())
+
+  order     Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@index([orderId])
+  @@map("order_lines")
+}
+
+/// Avis
+model Review {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  orderId   String   @unique
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  product   Product  @relation(fields: [productId], references: [id])
+  order     Order    @relation(fields: [orderId], references: [id])
+
+  @@index([productId])
+  @@index([userId])
+  @@map("reviews")
+}
+
+/// Favoris
+model Favorite {
+  id        String   @id @default(cuid())
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, productId])
+  @@map("favorites")
+}
+
+/// Page CMS
+model PageCMS {
+  id        String      @id @default(cuid())
+  title     String
+  slug      String      @unique
+  published Boolean     @default(false)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+
+  sections  SectionCMS[]
+
+  @@map("pages_cms")
+}
+
+/// Section CMS
+model SectionCMS {
+  id        String           @id @default(cuid())
+  pageId    String
+  type      String           @default("hero")
+  content   String           @default("{}")
+  version   Int              @default(1)
+  published Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  page      PageCMS          @relation(fields: [pageId], references: [id], onDelete: Cascade)
+  versions  SectionVersion[]
+
+  @@map("sections_cms")
+}
+
+/// Version de section (rollback)
+model SectionVersion {
+  id        String   @id @default(cuid())
+  sectionId String
+  version   Int
+  content   String   @default("{}")
+  createdAt DateTime @default(now())
+
+  section   SectionCMS @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@unique([sectionId, version])
+  @@map("section_versions")
+}
+
+/// Abonné newsletter
+model Newsletter {
+  id          String   @id @default(cuid())
+  email       String   @unique
+  name        String?
+  preferences String   @default("[]")
+  source      String?  @default("footer")
+  unsubscribeToken String? @unique
+  subscribed  Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("newsletters")
+}
+
+/// Journal d'accès
+model AccessLog {
+  id        String   @id @default(cuid())
+  userId    String?
+  email     String?
+  action    String
+  resource  String
+  success   Boolean
+  ip        String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@map("access_logs")
+}
